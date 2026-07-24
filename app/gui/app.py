@@ -416,7 +416,7 @@ class CorsAnalyzerGUI:
                     headers["Access-Control-Request-Headers"] = "Content-Type, Authorization"
                     resp = await client.options(url, headers=headers)
                 else:
-                    resp = await client.get(url, headers=headers)
+                    resp = await client.request(method, url, headers=headers)
                 resp_findings = analyzer.analyze(
                     url=url, request_headers=headers,
                     response_headers=dict(resp.headers), method=method,

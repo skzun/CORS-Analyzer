@@ -118,16 +118,30 @@ class OriginGenerator:
         return origins
 
     def generate_for_scan(self) -> list[dict[str, str]]:
-        """Generate unique test origins for scanning."""
+        """Generate unique test origins for scanning with multiple HTTP methods."""
         if self._origin_cache:
             return self._origin_cache
+        base_origins = self.generate_all()
+
+        METHODS = ["POST", "PUT", "DELETE", "PATCH"]
         seen = set()
         origins = []
-        for item in self.generate_all():
-            key = (item["origin"], item.get("method", "GET"))
+        for item in base_origins:
+            base_method = item.get("method", "GET")
+            norm_origin = item["origin"]
+
+            key = (norm_origin, base_method)
             if key not in seen:
                 seen.add(key)
-                origins.append(item)
+                origins.append(dict(item))
+
+            if base_method != "OPTIONS":
+                for m in METHODS:
+                    key = (norm_origin, m)
+                    if key not in seen:
+                        seen.add(key)
+                        origins.append({"origin": norm_origin, "type": item["type"], "method": m})
+
         self._origin_cache = origins
         return origins
 

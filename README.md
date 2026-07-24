@@ -1,7 +1,7 @@
 # CORS Analyzer
 
 Automated CORS (Cross-Origin Resource Sharing) vulnerability scanner for Windows and Linux.
-Detects misconfigurations using 38+ test origins, framework-specific bypass techniques,
+Detects misconfigurations using 186 test variants (38 origins x 5 HTTP methods), framework-specific bypass techniques,
 real browser validation (Chromium, Firefox, WebKit), and three-tier exploitability classification.
 
 ## Architecture
@@ -41,6 +41,12 @@ app/
 ```
 
 ## Features
+
+### Multi-Method Testing
+
+Each origin is tested across 5 HTTP methods (GET, POST, PUT, DELETE, PATCH) because servers
+often apply different CORS policies per method. A server may reflect origins for GET but
+enforce strict policies for PUT/DELETE, or vice-versa. OPTIONS preflight is tested separately.
 
 ### Detection Techniques (38 test origins per URL)
 
@@ -196,7 +202,7 @@ The scan executes in 4 phases:
 
 1. **API Discovery** - Discovers API endpoints from common paths, Swagger specs, and JS files
 2. **Framework Detection** - Identifies server framework from response headers
-3. **CORS Testing** - Sends 38+ test origins (including framework-specific bypasses) to each endpoint
+3. **CORS Testing** - Sends 186+ test variants (38 origins x 5 HTTP methods, plus OPTIONS preflight) to each endpoint
 4. **Browser Validation** - Confirms findings in Chromium, Firefox, and WebKit via Playwright
 
 ## Finding Classification Details
