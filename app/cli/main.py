@@ -137,6 +137,62 @@ def scan_target(
                     if verbose:
                         typer.echo(f"    Error: {e}")
 
+            # Redirect CORS test
+            try:
+                resp = await client.request("OPTIONS", url, headers={"Origin": "https://evil.com"}, follow_redirects=False)
+                if analyzer.check_redirect_cors(resp.status_code, dict(resp.headers)):
+                    rf = analyzer.analyze(
+                        url=url, request_headers={"Origin": "https://evil.com"},
+                        response_headers=dict(resp.headers),
+                        method="OPTIONS", origin_type="REDIRECT",
+                    )
+                    for f in rf:
+                        f.type = "REDIRECT_CORS_BYPASS"
+                        f.evidence = f"status:{resp.status_code}"
+                    all_findings.extend(rf)
+            except Exception:
+                pass
+
+            # Proxy header test
+            for proxy_hdr in ["X-Forwarded-Host", "Forwarded", "X-Original-URL", "X-Rewrite-URL"]:
+                try:
+                    headers = {"Origin": "https://evil.com", proxy_hdr: "evil.com"}
+                    resp = await client.request("GET", url, headers=headers)
+                    acao = resp.headers.get("access-control-allow-origin", "")
+                    if acao:
+                        pf = analyzer.analyze(
+                            url=url, request_headers=headers,
+                            response_headers=dict(resp.headers),
+                            method="GET", origin_type="PROXY_HEADER",
+                        )
+                        if pf:
+                            for f in pf:
+                                f.evidence = f"proxy_header:{proxy_hdr}"
+                            all_findings.extend(pf)
+                except Exception:
+                    continue
+
+            # JSONP callback test
+            try:
+                sep = "&" if "?" in url else "?"
+                callback_url = f"{url}{sep}callback=test"
+                resp = await client.request("GET", callback_url, timeout=10)
+                ct = resp.headers.get("content-type", "")
+                if "javascript" in ct or "json" in ct or "text" in ct:
+                    if analyzer.check_jsonp(getattr(resp, 'text', '') or str(resp.content, 'utf-8', errors='replace')):
+                        from app.domain.entities.finding import Finding, Severity
+                        jf = Finding(
+                            type="JSONP_ENDPOINT",
+                            severity=Severity.MEDIUM,
+                            cvss_score=5.3, cwe_id="CWE-346",
+                            url=callback_url, method="GET",
+                            evidence="callback=test parameter accepted",
+                            framework=framework,
+                        )
+                        all_findings.append(jf)
+            except Exception:
+                pass
+
         await client.close()
 
         # Phase 4: Browser validation

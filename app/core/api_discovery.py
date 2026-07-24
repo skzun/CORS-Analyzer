@@ -23,6 +23,9 @@ COMMON_API_PATHS = [
     "/.well-known/openid-configuration",
     "/health", "/healthz", "/readyz",
     "/metrics", "/info",
+    "/jsonp", "/jsonp.php", "/callback", "/cb",
+    "/proxy", "/proxy.php",
+    "/rpc", "/soap", "/xmlrpc",
 ]
 
 COMMON_API_PREFIXES = [

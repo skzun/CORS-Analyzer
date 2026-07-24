@@ -3,6 +3,9 @@
 from typing import Optional
 from urllib.parse import urlparse
 
+# Port variants for CORS testing
+PORT_VARIANTS = ["444", "8080", "8443", "9000", "3000", "5000"]
+
 # Third-party origins commonly found in CORS whitelists
 THIRD_PARTY_ORIGINS = [
     "https://github.io",
@@ -114,6 +117,55 @@ class OriginGenerator:
 
         # 12. Preflight specific
         add({"origin": f"{self.scheme}://evil.com", "type": "PREFLIGHT", "method": "OPTIONS"})
+
+        # 13. Port variants
+        for port in PORT_VARIANTS:
+            add({"origin": f"{self.scheme}://{self.netloc}:{port}", "type": "PORT_TRUST_BYPASS"})
+
+        # 14. Userinfo bypass
+        add({"origin": f"{self.scheme}://evil.com@{self.netloc}", "type": "USERINFO_BYPASS"})
+        add({"origin": f"{self.scheme}://{self.netloc}@evil.com", "type": "USERINFO_BYPASS"})
+
+        # 15. URL-encoded characters
+        add({"origin": f"{self.scheme}://{self.netloc}%2eevil.com", "type": "ENCODED_CHAR_BYPASS"})
+        add({"origin": f"{self.scheme}://{self.netloc}%09evil.com", "type": "ENCODED_CHAR_BYPASS"})
+        add({"origin": f"{self.scheme}://{self.netloc}%00evil.com", "type": "ENCODED_CHAR_BYPASS"})
+
+        # 16. Double encoding
+        add({"origin": f"{self.scheme}://{self.netloc}%252eevil.com", "type": "DOUBLE_ENCODED_BYPASS"})
+        add({"origin": f"{self.scheme}://{self.netloc}%2500evil.com", "type": "DOUBLE_ENCODED_BYPASS"})
+
+        # 17. Unicode/punycode variants
+        add({"origin": f"{self.scheme}://xn--mpedit-6wa.com", "type": "UNICODE_BYPASS"})
+        add({"origin": f"{self.scheme}://{self.netloc}.xn--evild-6fa.com", "type": "UNICODE_BYPASS"})
+
+        # 18. IP loopback variants
+        add({"origin": f"{self.scheme}://127.0.0.1", "type": "IP_LOOPBACK_BYPASS"})
+        add({"origin": f"{self.scheme}://2130706433", "type": "IP_LOOPBACK_BYPASS"})
+        add({"origin": f"{self.scheme}://0x7f000001", "type": "IP_LOOPBACK_BYPASS"})
+        add({"origin": f"{self.scheme}://017700000001", "type": "IP_LOOPBACK_BYPASS"})
+
+        # 19. IPv6 loopback
+        add({"origin": f"{self.scheme}://[::1]", "type": "IPV6_LOOPBACK_BYPASS"})
+        add({"origin": f"{self.scheme}://[::ffff:127.0.0.1]", "type": "IPV6_LOOPBACK_BYPASS"})
+
+        # 20. Query string bypass
+        add({"origin": f"{self.scheme}://evil.com?{self.netloc}", "type": "QUERY_STRING_BYPASS"})
+        add({"origin": f"{self.scheme}://{self.netloc}?evil.com", "type": "QUERY_STRING_BYPASS"})
+
+        # 21. Fragment bypass
+        add({"origin": f"{self.scheme}://evil.com#{self.netloc}", "type": "FRAGMENT_BYPASS"})
+        add({"origin": f"{self.scheme}://{self.netloc}#evil.com", "type": "FRAGMENT_BYPASS"})
+
+        # 22. Case sensitivity (universal, not only Django)
+        if self.netloc != self.netloc.upper():
+            add({"origin": f"{self.scheme}://{self.netloc.upper()}", "type": "CASE_BYPASS"})
+        if self.netloc != self.netloc.lower():
+            add({"origin": f"{self.scheme}://{self.netloc.lower()}", "type": "CASE_BYPASS"})
+        if self.netloc[0].isalpha() and self.netloc[0].islower():
+            case_variant = self.netloc[0].upper() + self.netloc[1:]
+            if case_variant != self.netloc:
+                add({"origin": f"{self.scheme}://{case_variant}", "type": "CASE_BYPASS"})
 
         return origins
 

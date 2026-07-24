@@ -60,6 +60,33 @@ class CorsAnalyzer:
         "GENERIC_PREFIX": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
         "GENERIC_SUFFIX": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
         "GENERIC_SUBDOMAIN": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+
+        "USERINFO_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "USERINFO_BYPASS_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
+        "PORT_TRUST_BYPASS": {"severity": Severity.MEDIUM, "cvss": 5.3, "cwe": "CWE-346"},
+        "PORT_TRUST_BYPASS_CREDENTIALS": {"severity": Severity.HIGH, "cvss": 8.1, "cwe": "CWE-346"},
+        "ENCODED_CHAR_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "ENCODED_CHAR_BYPASS_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
+        "DOUBLE_ENCODED_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "DOUBLE_ENCODED_BYPASS_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
+        "UNICODE_BYPASS": {"severity": Severity.MEDIUM, "cvss": 6.1, "cwe": "CWE-346"},
+        "UNICODE_BYPASS_CREDENTIALS": {"severity": Severity.HIGH, "cvss": 8.2, "cwe": "CWE-346"},
+        "IP_LOOPBACK_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "IP_LOOPBACK_BYPASS_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
+        "IPV6_LOOPBACK_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "IPV6_LOOPBACK_BYPASS_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
+        "QUERY_STRING_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "QUERY_STRING_BYPASS_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
+        "FRAGMENT_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "FRAGMENT_BYPASS_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
+        "CASE_BYPASS": {"severity": Severity.MEDIUM, "cvss": 6.1, "cwe": "CWE-346"},
+        "CASE_BYPASS_CREDENTIALS": {"severity": Severity.HIGH, "cvss": 8.2, "cwe": "CWE-346"},
+        "PROXY_HEADER_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "REDIRECT_CORS_BYPASS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "CACHE_POISONING_RISK": {"severity": Severity.MEDIUM, "cvss": 5.3, "cwe": "CWE-346"},
+        "JSONP_ENDPOINT": {"severity": Severity.MEDIUM, "cvss": 5.3, "cwe": "CWE-346"},
+        "CSP_WEAK": {"severity": Severity.LOW, "cvss": 3.7, "cwe": "CWE-693"},
+        "SAMESITE_NONE": {"severity": Severity.MEDIUM, "cvss": 5.3, "cwe": "CWE-1275"},
     }
 
     TYPE_MAP: dict[str, str] = {
@@ -75,6 +102,16 @@ class CorsAnalyzer:
         "TRUST_NULL": "NULL_ORIGIN_ACCEPTED",
         "TRUST_ANY_SUBDOMAIN": "TRUST_ANY_SUBDOMAIN",
         "PREFLIGHT": "PREFLIGHT_DANGEROUS_METHODS",
+        "USERINFO_BYPASS": "USERINFO_BYPASS",
+        "PORT_TRUST_BYPASS": "PORT_TRUST_BYPASS",
+        "ENCODED_CHAR_BYPASS": "ENCODED_CHAR_BYPASS",
+        "DOUBLE_ENCODED_BYPASS": "DOUBLE_ENCODED_BYPASS",
+        "UNICODE_BYPASS": "UNICODE_BYPASS",
+        "IP_LOOPBACK_BYPASS": "IP_LOOPBACK_BYPASS",
+        "IPV6_LOOPBACK_BYPASS": "IPV6_LOOPBACK_BYPASS",
+        "QUERY_STRING_BYPASS": "QUERY_STRING_BYPASS",
+        "FRAGMENT_BYPASS": "FRAGMENT_BYPASS",
+        "CASE_BYPASS": "CASE_BYPASS",
     }
 
     def __init__(self):
@@ -209,6 +246,43 @@ class CorsAnalyzer:
             f.confidence = ConfidenceLevel.POTENTIALLY_EXPLOITABLE
             _add(f)
 
+        # Cache poisoning risk: dynamic ACAO + no Vary + cache headers
+        if acao and not cors.has_vary_origin:
+            cache_hdrs = self._get_cache_headers(response_headers)
+            if cache_hdrs:
+                f = self._make_finding("CACHE_POISONING_RISK", url, method, scan_id, {}, {})
+                f.framework = framework
+                f.has_auth = has_auth
+                f.auth_type = auth_type
+                f.policy_hash = policy_hash
+                f.confidence = ConfidenceLevel.INSECURE_CONFIG
+                f.evidence = cache_hdrs
+                _add(f)
+
+        # CSP analysis
+        csp = self._check_csp(response_headers)
+        if csp:
+            f = self._make_finding("CSP_WEAK", url, method, scan_id, {}, {})
+            f.framework = framework
+            f.has_auth = has_auth
+            f.auth_type = auth_type
+            f.policy_hash = policy_hash
+            f.confidence = ConfidenceLevel.POTENTIALLY_EXPLOITABLE
+            f.evidence = csp
+            _add(f)
+
+        # SameSite=None analysis
+        samesite = self._check_samesite(response_headers)
+        if samesite:
+            f = self._make_finding("SAMESITE_NONE", url, method, scan_id, {}, {})
+            f.framework = framework
+            f.has_auth = has_auth
+            f.auth_type = auth_type
+            f.policy_hash = policy_hash
+            f.confidence = ConfidenceLevel.POTENTIALLY_EXPLOITABLE
+            f.evidence = samesite
+            _add(f)
+
         return findings
 
     def _detect_auth(self, response_headers: dict[str, str]) -> bool:
@@ -267,6 +341,55 @@ class CorsAnalyzer:
         if not domain_part:
             return False
         return origin.hostname.endswith("." + domain_part)
+
+    def _get_cache_headers(self, response_headers: dict[str, str]) -> str:
+        headers_lower = {k.lower(): v for k, v in response_headers.items()}
+        parts = []
+        cc = headers_lower.get("cache-control", "")
+        if "public" in cc:
+            parts.append(f"Cache-Control: {cc}")
+        if "s-maxage" in cc or "max-age" in cc:
+            parts.append(f"Cache-Control: {cc}")
+        age = headers_lower.get("age", "")
+        if age:
+            parts.append(f"Age: {age}")
+        return "; ".join(parts) if parts else ""
+
+    def _check_csp(self, response_headers: dict[str, str]) -> str:
+        headers_lower = {k.lower(): v for k, v in response_headers.items()}
+        csp = headers_lower.get("content-security-policy", "")
+        if not csp:
+            return "no CSP header"
+        if "default-src 'none'" in csp:
+            return ""
+        if "default-src *" in csp or "default-src *." in csp:
+            return "permissive default-src"
+        if "unsafe-inline" in csp:
+            return "unsafe-inline present"
+        if "unsafe-eval" in csp:
+            return "unsafe-eval present"
+        return ""
+
+    def _check_samesite(self, response_headers: dict[str, str]) -> str:
+        headers_lower = {k.lower(): v for k, v in response_headers.items()}
+        cookie = headers_lower.get("set-cookie", "")
+        if not cookie:
+            return ""
+        if "samesite=none" in cookie.lower() and "secure" not in cookie.lower():
+            return "SameSite=None without Secure"
+        return ""
+
+    def check_jsonp(self, response_content: str, callback_param: str = "test") -> bool:
+        pattern = f"{callback_param}\\s*\\(.*\\)\\s*;?\\s*$"
+        import re
+        trimmed = response_content.strip()
+        return bool(re.match(pattern, trimmed, re.DOTALL))
+
+    def check_redirect_cors(self, status_code: int, response_headers: dict[str, str]) -> bool:
+        if status_code in (301, 302, 307, 308):
+            acao = response_headers.get("access-control-allow-origin", "")
+            return bool(acao)
+        return False
 
     def _make_finding(self, finding_type: str, url: str, method: str, scan_id: str, request_headers: dict[str, str], response_headers: dict[str, str]) -> Finding:
         definition = self.FINDING_DEFINITIONS.get(finding_type, {"severity": Severity.MEDIUM, "cvss": 5.0, "cwe": "CWE-346"})
