@@ -1,0 +1,137 @@
+"""Generate comprehensive test origins based on target URL."""
+
+from typing import Optional
+from urllib.parse import urlparse
+
+# Third-party origins commonly found in CORS whitelists
+THIRD_PARTY_ORIGINS = [
+    "https://github.io",
+    "https://*.github.io",
+    "https://codepen.io",
+    "https://jsfiddle.net",
+    "https://www.webdevout.net",
+    "https://repl.it",
+    "https://jsbin.com",
+    "https://rawgit.com",
+    "https://gitcdn.com",
+    "https://cdn.rawgit.com",
+    "https://s3.amazonaws.com",
+    "https://blob.core.windows.net",
+    "https://storage.googleapis.com",
+    "https://ngrok.io",
+    "https://*.ngrok.io",
+]
+
+# Special characters for bypass testing
+SPECIAL_CHARS = [
+    "_", "-", "\"", "{", "}", "+", "^", "`",
+    "!", "~", ";", "|", "&", "'", "(", ")",
+    "*", ",", "$", "=", "%0b",
+]
+
+
+class OriginGenerator:
+    def __init__(self, url: str):
+        parsed = urlparse(url)
+        self.scheme = parsed.scheme or "https"
+        self.hostname = parsed.hostname or parsed.netloc
+        self.port = parsed.port
+
+        netloc = parsed.netloc or parsed.hostname or url
+        self.netloc = netloc.split(":")[0] if ":" in netloc else netloc
+
+        # Extract registered domain
+        parts = self.netloc.split(".")
+        if len(parts) >= 2:
+            self.registered_domain = ".".join(parts[-2:])
+            self.subdomain = ".".join(parts[:-2]) if len(parts) > 2 else ""
+            self.root_domain = parts[-2] if len(parts) >= 2 else self.netloc
+            self.tld = parts[-1] if len(parts) >= 2 else ""
+        else:
+            self.registered_domain = self.netloc
+            self.subdomain = ""
+            self.root_domain = self.netloc
+            self.tld = ""
+
+        self._origin_cache: Optional[list[dict[str, str]]] = None
+
+    def generate_all(self) -> list[dict[str, str]]:
+        """Generate all test origins with their test type names."""
+        origins = []
+        add = origins.append
+
+        # 1. Basic origin reflection
+        add({"origin": f"{self.scheme}://evil.com", "type": "REFLECT_ORIGIN"})
+        add({"origin": f"{self.scheme}://evil.com", "type": "REFLECT_ANY_ORIGIN"})
+
+        # 2. Prefix match: domain.evil.com
+        add({"origin": f"{self.scheme}://{self.netloc}.evil.com", "type": "PREFIX_MATCH"})
+
+        # 3. Subdomain trust
+        if self.subdomain:
+            add({"origin": f"{self.scheme}://evil.{self.netloc}", "type": "TRUST_ANY_SUBDOMAIN"})
+        else:
+            add({"origin": f"{self.scheme}://evil.{self.registered_domain}", "type": "TRUST_ANY_SUBDOMAIN"})
+
+        # 4. Suffix match: evildomain.com / evil{registered_domain}
+        add({"origin": f"{self.scheme}://evil{self.registered_domain}", "type": "SUFFIX_MATCH"})
+
+        # 5. Include/substring match
+        if len(self.netloc) > 2:
+            substr_domain = self.netloc[1:]
+            add({"origin": f"{self.scheme}://{substr_domain}", "type": "SUBSTRING_MATCH"})
+            if len(self.netloc) > 3:
+                substr_domain2 = self.netloc[:-1]
+                add({"origin": f"{self.scheme}://{substr_domain2}", "type": "SUBSTRING_MATCH"})
+
+        # 6. Not escape dot: replace first . with another char (or remove it)
+        if "." in self.netloc:
+            # Replace first dot with 'a' (like CORScanner)
+            escaped = self.netloc[::-1].replace(".", "a", 1)[::-1]
+            add({"origin": f"{self.scheme}://{escaped}", "type": "NOT_ESCAPE_DOT"})
+            # Also replace first dot with nothing
+            no_dot = self.netloc.replace(".", "", 1)
+            add({"origin": f"{self.scheme}://{no_dot}", "type": "NOT_ESCAPE_DOT"})
+
+        # 7. Null origin
+        add({"origin": "null", "type": "TRUST_NULL"})
+
+        # 8. Special characters bypass (prefix/suffix with special chars)
+        for char in SPECIAL_CHARS:
+            attempt = f"{self.scheme}://{self.netloc}{char}.evil.com"
+            add({"origin": attempt, "type": "SPECIAL_CHAR_BYPASS"})
+
+        # 9. Third-party origins (only first 5 to avoid excess)
+        for tp_origin in THIRD_PARTY_ORIGINS[:5]:
+            add({"origin": tp_origin, "type": "THIRD_PARTY_TRUST"})
+
+        # 10. HTTP trust HTTPS
+        if self.scheme == "https":
+            add({"origin": f"http://{self.netloc}", "type": "HTTP_TRUST_HTTPS"})
+
+        # 11. Another evil.com variant
+        add({"origin": f"{self.scheme}://evil.com.evil.com", "type": "REFLECT_ORIGIN"})
+
+        # 12. Preflight specific
+        add({"origin": f"{self.scheme}://evil.com", "type": "PREFLIGHT", "method": "OPTIONS"})
+
+        return origins
+
+    def generate_for_scan(self) -> list[dict[str, str]]:
+        """Generate unique test origins for scanning."""
+        if self._origin_cache:
+            return self._origin_cache
+        seen = set()
+        origins = []
+        for item in self.generate_all():
+            key = (item["origin"], item.get("method", "GET"))
+            if key not in seen:
+                seen.add(key)
+                origins.append(item)
+        self._origin_cache = origins
+        return origins
+
+
+def generate_test_origins(url: str) -> list[dict[str, str]]:
+    """Convenience function to generate test origins."""
+    return OriginGenerator(url).generate_for_scan()

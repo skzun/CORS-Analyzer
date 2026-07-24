@@ -1,0 +1,719 @@
+{
+  "origin_reflection": [
+    {
+      "id": "OR-001",
+      "category": "origin_reflection",
+      "severity": "high",
+      "name": "Basic Origin Reflection",
+      "description": "Server reflects arbitrary Origin header in Access-Control-Allow-Origin",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com",
+          "Access-Control-Allow-Credentials": "false"
+        },
+        "body": "{\"data\": \"sensitive\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "ORIGIN_REFLECTION",
+          "severity": "high",
+          "evidence": "Origin 'https://evil.com' reflected in Access-Control-Allow-Origin"
+        }
+      ]
+    },
+    {
+      "id": "OR-002",
+      "category": "origin_reflection",
+      "severity": "critical",
+      "name": "Origin Reflection with Credentials",
+      "description": "Server reflects Origin and allows credentials",
+      "request": {
+        "method": "GET",
+        "path": "/api/user/profile",
+        "headers": {
+          "Origin": "https://evil.com",
+          "Cookie": "session=abc123"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{\"email\": \"user@example.com\", \"ssn\": \"123-45-6789\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "ORIGIN_REFLECTION_CREDENTIALS",
+          "severity": "critical",
+          "evidence": "Origin reflected with Access-Control-Allow-Credentials: true"
+        }
+      ]
+    },
+    {
+      "id": "OR-003",
+      "category": "origin_reflection",
+      "severity": "high",
+      "name": "Subdomain Origin Reflection",
+      "description": "Server reflects subdomain of target origin",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://api.evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://api.evil.com",
+          "Access-Control-Allow-Credentials": "false"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "SUBDOMAIN_REFLECTION",
+          "severity": "high",
+          "evidence": "Subdomain origin reflected in ACAO"
+        }
+      ]
+    },
+    {
+      "id": "OR-004",
+      "category": "origin_reflection",
+      "severity": "critical",
+      "name": "Regex Bypass - Suffix Match",
+      "description": "Server uses suffix matching for origin validation",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com.evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com.evil.com",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "REGEX_BYPASS_SUFFIX",
+          "severity": "critical",
+          "evidence": "Origin 'example.com.evil.com' passed suffix validation"
+        }
+      ]
+    },
+    {
+      "id": "OR-005",
+      "category": "origin_reflection",
+      "severity": "critical",
+      "name": "Regex Bypass - Subdomain Prefix",
+      "description": "Server uses prefix matching for subdomain validation",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.example.com",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "REGEX_BYPASS_PREFIX",
+          "severity": "critical",
+          "evidence": "Subdomain 'evil.example.com' passed prefix validation"
+        }
+      ]
+    }
+  ],
+  "null_origin": [
+    {
+      "id": "NO-001",
+      "category": "null_origin",
+      "severity": "high",
+      "name": "Null Origin Accepted",
+      "description": "Server accepts null origin in Access-Control-Allow-Origin",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "null"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "null",
+          "Access-Control-Allow-Credentials": "false"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "NULL_ORIGIN_ACCEPTED",
+          "severity": "high",
+          "evidence": "null origin reflected in ACAO header"
+        }
+      ]
+    },
+    {
+      "id": "NO-002",
+      "category": "null_origin",
+      "severity": "critical",
+      "name": "Null Origin with Credentials",
+      "description": "Server accepts null origin with credentials",
+      "request": {
+        "method": "GET",
+        "path": "/api/user/data",
+        "headers": {
+          "Origin": "null",
+          "Cookie": "session=xyz"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "null",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{\"private\": \"data\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "NULL_ORIGIN_CREDENTIALS",
+          "severity": "critical",
+          "evidence": "null origin accepted with credentials"
+        }
+      ]
+    },
+    {
+      "id": "NO-003",
+      "category": "null_origin",
+      "severity": "medium",
+      "name": "Null Origin from Sandbox",
+      "description": "Null origin from sandboxed iframe or redirect",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "null",
+          "Referer": "https://example.com/sandboxed.html"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "null"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "NULL_ORIGIN_SANDBOX",
+          "severity": "medium",
+          "evidence": "null origin accepted from sandboxed context"
+        }
+      ]
+    }
+  ],
+  "wildcard_credentials": [
+    {
+      "id": "WC-001",
+      "category": "wildcard_credentials",
+      "severity": "critical",
+      "name": "Wildcard with Credentials",
+      "description": "Server uses wildcard ACAO with credentials enabled",
+      "request": {
+        "method": "GET",
+        "path": "/api/user/profile",
+        "headers": {
+          "Origin": "https://example.com",
+          "Cookie": "session=abc123"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{\"email\": \"user@example.com\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_WITH_CREDENTIALS",
+          "severity": "critical",
+          "evidence": "Wildcard ACAO with Access-Control-Allow-Credentials: true"
+        }
+      ]
+    },
+    {
+      "id": "WC-002",
+      "category": "wildcard_credentials",
+      "severity": "high",
+      "name": "Wildcard without Credentials",
+      "description": "Server uses wildcard ACAO without credentials (still risky for public APIs)",
+      "request": {
+        "method": "GET",
+        "path": "/api/public/data",
+        "headers": {
+          "Origin": "https://any-site.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Credentials": "false"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_ORIGIN",
+          "severity": "medium",
+          "evidence": "Wildcard ACAO allows any origin"
+        }
+      ]
+    }
+  ],
+  "preflight": [
+    {
+      "id": "PF-001",
+      "category": "preflight",
+      "severity": "high",
+      "name": "Preflight Allows Dangerous Methods",
+      "description": "Preflight response allows dangerous HTTP methods",
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com",
+          "Access-Control-Request-Method": "DELETE",
+          "Access-Control-Request-Headers": "Content-Type"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Max-Age": "86400"
+        }
+      },
+      "expected_findings": [
+        {
+          "type": "DANGEROUS_METHODS_ALLOWED",
+          "severity": "high",
+          "evidence": "DELETE method allowed in preflight response"
+        }
+      ]
+    },
+    {
+      "id": "PF-002",
+      "category": "preflight",
+      "severity": "medium",
+      "name": "Preflight Allows Custom Headers",
+      "description": "Preflight allows dangerous custom headers",
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "X-CSRF-Token, X-Requested-With"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com",
+          "Access-Control-Allow-Methods": "POST",
+          "Access-Control-Allow-Headers": "X-CSRF-Token, X-Requested-With, Authorization",
+          "Access-Control-Max-Age": "3600"
+        }
+      },
+      "expected_findings": [
+        {
+          "type": "DANGEROUS_HEADERS_ALLOWED",
+          "severity": "medium",
+          "evidence": "Authorization header allowed in preflight"
+        }
+      ]
+    },
+    {
+      "id": "PF-003",
+      "category": "preflight",
+      "severity": "low",
+      "name": "Long Preflight Cache",
+      "description": "Preflight cached for extended period",
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com",
+          "Access-Control-Request-Method": "POST"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Access-Control-Allow-Methods": "POST",
+          "Access-Control-Max-Age": "86400"
+        }
+      },
+      "expected_findings": [
+        {
+          "type": "LONG_PREFLIGHT_CACHE",
+          "severity": "low",
+          "evidence": "Access-Control-Max-Age: 86400 (24 hours)"
+        }
+      ]
+    }
+  ],
+  "header_injection": [
+    {
+      "id": "HI-001",
+      "category": "header_injection",
+      "severity": "critical",
+      "name": "Origin Header Injection - CRLF",
+      "description": "CRLF injection in Origin header leads to header injection",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com\r\nX-Injected: malicious"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com",
+          "X-Injected": "malicious"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "HEADER_INJECTION_CRLF",
+          "severity": "critical",
+          "evidence": "CRLF in Origin header led to header injection"
+        }
+      ]
+    },
+    {
+      "id": "HI-002",
+      "category": "header_injection",
+      "severity": "high",
+      "name": "Origin Header Injection - Multiple ACAO",
+      "description": "Multiple Origin headers result in multiple ACAO headers",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com",
+          "Origin": "https://legit.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com, https://legit.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "MULTIPLE_ACAO_HEADERS",
+          "severity": "high",
+          "evidence": "Multiple origins in single ACAO header"
+        }
+      ]
+    }
+  ],
+  "multiple_origin": [
+    {
+      "id": "MO-001",
+      "category": "multiple_origin",
+      "severity": "high",
+      "name": "Multiple Origin Headers - First Wins",
+      "description": "Server uses first Origin header when multiple present",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": [
+          {"name": "Origin", "value": "https://evil.com"},
+          {"name": "Origin", "value": "https://legit.com"}
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "MULTIPLE_ORIGIN_FIRST_WINS",
+          "severity": "high",
+          "evidence": "First Origin header used for ACAO reflection"
+        }
+      ]
+    },
+    {
+      "id": "MO-002",
+      "category": "multiple_origin",
+      "severity": "high",
+      "name": "Multiple Origin Headers - Last Wins",
+      "description": "Server uses last Origin header when multiple present",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": [
+          {"name": "Origin", "value": "https://legit.com"},
+          {"name": "Origin", "value": "https://evil.com"}
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "MULTIPLE_ORIGIN_LAST_WINS",
+          "severity": "high",
+          "evidence": "Last Origin header used for ACAO reflection"
+        }
+      ]
+    },
+    {
+      "id": "MO-003",
+      "category": "multiple_origin",
+      "severity": "critical",
+      "name": "Multiple Origin Headers - Combined",
+      "description": "Server combines multiple Origin headers",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": [
+          {"name": "Origin", "value": "https://evil.com"},
+          {"name": "Origin", "value": "https://legit.com"}
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com, https://legit.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "MULTIPLE_ORIGIN_COMBINED",
+          "severity": "critical",
+          "evidence": "Multiple origins combined in ACAO header"
+        }
+      ]
+    }
+  ],
+  "subdomain_wildcard": [
+    {
+      "id": "SW-001",
+      "category": "subdomain_wildcard",
+      "severity": "medium",
+      "name": "Valid Subdomain Wildcard Match",
+      "description": "Legitimate subdomain matches wildcard pattern",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://api.example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://api.example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "VALID_WILDCARD_MATCH",
+          "severity": "info",
+          "evidence": "Subdomain api.example.com matches *.example.com"
+        }
+      ]
+    },
+    {
+      "id": "SW-002",
+      "category": "subdomain_wildcard",
+      "severity": "high",
+      "name": "Wildcard Matches Root Domain",
+      "description": "Wildcard *.example.com incorrectly matches example.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_MATCHES_ROOT",
+          "severity": "high",
+          "evidence": "Wildcard *.example.com matched root domain example.com"
+        }
+      ]
+    },
+    {
+      "id": "SW-003",
+      "category": "subdomain_wildcard",
+      "severity": "critical",
+      "name": "Wildcard Matches Multi-level Subdomain",
+      "description": "Wildcard *.example.com matches sub.sub.example.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.api.example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.api.example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_MULTI_LEVEL_MATCH",
+          "severity": "critical",
+          "evidence": "Wildcard matched multi-level subdomain"
+        }
+      ]
+    },
+    {
+      "id": "SW-004",
+      "category": "subdomain_wildcard",
+      "severity": "critical",
+      "name": "TLD Wildcard",
+      "description": "Dangerous wildcard like *.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "TLD_WILDCARD",
+          "severity": "critical",
+          "evidence": "TLD wildcard *.com allows any .com domain"
+        }
+      ]
+    }
+  ],
+  "vary_header": [
+    {
+      "id": "VH-001",
+      "category": "vary_header",
+      "severity": "medium",
+      "name": "Missing Vary Header",
+      "description": "ACAO varies by Origin but Vary header missing",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "MISSING_VARY_ORIGIN",
+          "severity": "medium",
+          "evidence": "Vary: Origin header missing when ACAO varies by origin"
+        }
+      ]
+    },
+    {
+      "id": "VH-002",
+      "category": "vary_header",
+      "severity": "low",
+      "name": "Vary Header Present",
+      "description": "Correct Vary: Origin header present",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Vary": "Origin"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "VARY_ORIGIN_PRESENT",
+          "severity": "info",
+          "evidence": "Vary: Origin header correctly present"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,663 @@
+{
+  "origin_reflection": [
+    {
+      "id": "OR-001",
+      "category": "origin_reflection",
+      "severity": "high",
+      "name": "Basic Origin Reflection",
+      "description": "Server reflects arbitrary Origin header in ACAO",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com"
+        },
+        "body": "{\"data\": \"sensitive\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "ORIGIN_REFLECTION",
+          "severity": "high",
+          "evidence": "Server reflected arbitrary origin https://evil.com in Access-Control-Allow-Origin",
+          "cvss": "7.5",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "OR-002",
+      "category": "origin_reflection",
+      "severity": "critical",
+      "name": "Origin Reflection with Credentials",
+      "description": "Server reflects origin AND allows credentials",
+      "request": {
+        "method": "GET",
+        "path": "/api/user/profile",
+        "headers": {
+          "Origin": "https://evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{\"user\": {\"email\": \"victim@example.com\", \"ssn\": \"123-45-6789\"}}"
+      },
+      "expected_findings": [
+        {
+          "type": "ORIGIN_REFLECTION_CREDENTIALS",
+          "severity": "critical",
+          "evidence": "Server reflected origin with Access-Control-Allow-Credentials: true",
+          "cvss": "9.8",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "OR-003",
+      "category": "origin_reflection",
+      "severity": "high",
+      "name": "Subdomain Origin Reflection",
+      "description": "Server reflects subdomain of attacker-controlled domain",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://api.evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://api.evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "SUBDOMAIN_REFLECTION",
+          "severity": "high",
+          "evidence": "Server reflected subdomain origin https://api.evil.com",
+          "cvss": "7.5",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "OR-004",
+      "category": "origin_reflection",
+      "severity": "high",
+      "name": "Suffix-based Origin Bypass",
+      "description": "Server uses suffix matching (e.g., ends with example.com)",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com.attacker.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com.attacker.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "REGEX_BYPASS_SUFFIX",
+          "severity": "high",
+          "evidence": "Server accepted origin ending with example.com: example.com.attacker.com",
+          "cvss": "8.1",
+          "cwe": "CWE-346"
+        }
+      ]
+    }
+  ],
+  "null_origin": [
+    {
+      "id": "NO-001",
+      "category": "null_origin",
+      "severity": "high",
+      "name": "Null Origin Accepted",
+      "description": "Server accepts null origin without credentials",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "null"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "null"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "NULL_ORIGIN_ACCEPTED",
+          "severity": "high",
+          "evidence": "Server accepted null origin in Access-Control-Allow-Origin",
+          "cvss": "7.5",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "NO-002",
+      "category": "null_origin",
+      "severity": "critical",
+      "name": "Null Origin with Credentials",
+      "description": "Server accepts null origin with credentials",
+      "request": {
+        "method": "GET",
+        "path": "/api/user/data",
+        "headers": {
+          "Origin": "null"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "null",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{\"secret\": \"data\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "NULL_ORIGIN_CREDENTIALS",
+          "severity": "critical",
+          "evidence": "Server accepted null origin with credentials",
+          "cvss": "9.8",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "NO-003",
+      "category": "null_origin",
+      "severity": "medium",
+      "name": "Data Scheme Origin",
+      "description": "Server accepts data: scheme origin",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "data:text/html,<script>alert(1)</script>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "data:text/html,<script>alert(1)</script>"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "DATA_SCHEME_ORIGIN",
+          "severity": "medium",
+          "evidence": "Server accepted data: scheme origin",
+          "cvss": "5.3",
+          "cwe": "CWE-346"
+        }
+      ]
+    }
+  ],
+  "wildcard_credentials": [
+    {
+      "id": "WC-001",
+      "category": "wildcard_credentials",
+      "severity": "critical",
+      "name": "Wildcard with Credentials",
+      "description": "Server uses wildcard ACAO with credentials allowed",
+      "request": {
+        "method": "GET",
+        "path": "/api/user/profile",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Credentials": "true"
+        },
+        "body": "{\"user\": \"data\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_WITH_CREDENTIALS",
+          "severity": "critical",
+          "evidence": "Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true",
+          "cvss": "9.8",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "WC-002",
+      "category": "wildcard_credentials",
+      "severity": "high",
+      "name": "Wildcard Without Credentials",
+      "description": "Server uses wildcard ACAO without credentials (still risky for public APIs)",
+      "request": {
+        "method": "GET",
+        "path": "/api/public/data",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "*"
+        },
+        "body": "{\"public\": \"data\"}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_ORIGIN",
+          "severity": "medium",
+          "evidence": "Access-Control-Allow-Origin: * allows any origin",
+          "cvss": "5.3",
+          "cwe": "CWE-346"
+        }
+      ]
+    }
+  ],
+  "preflight": [
+    {
+      "id": "PF-001",
+      "category": "preflight",
+      "severity": "medium",
+      "name": "Preflight Allows Dangerous Methods",
+      "description": "Preflight allows PUT, DELETE, PATCH methods",
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com",
+          "Access-Control-Request-Method": "DELETE",
+          "Access-Control-Request-Headers": "Content-Type"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Max-Age": "86400"
+        },
+        "body": ""
+      },
+      "expected_findings": [
+        {
+          "type": "PREFLIGHT_DANGEROUS_METHODS",
+          "severity": "medium",
+          "evidence": "Preflight allows DELETE, PUT, PATCH methods",
+          "cvss": "6.5",
+          "cwe": "CWE-284"
+        }
+      ]
+    },
+    {
+      "id": "PF-002",
+      "category": "preflight",
+      "severity": "high",
+      "name": "Preflight Allows Custom Headers",
+      "description": "Preflight allows arbitrary custom headers including Authorization",
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "Authorization, X-Custom-Header"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com",
+          "Access-Control-Allow-Methods": "POST",
+          "Access-Control-Allow-Headers": "Authorization, X-Custom-Header",
+          "Access-Control-Max-Age": "600"
+        },
+        "body": ""
+      },
+      "expected_findings": [
+        {
+          "type": "PREFLIGHT_CUSTOM_HEADERS",
+          "severity": "high",
+          "evidence": "Preflight allows Authorization header from arbitrary origin",
+          "cvss": "8.1",
+          "cwe": "CWE-284"
+        }
+      ]
+    },
+    {
+      "id": "PF-003",
+      "category": "preflight",
+      "severity": "low",
+      "name": "Preflight Max-Age Too Long",
+      "description": "Preflight cache duration exceeds recommended maximum",
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com",
+          "Access-Control-Request-Method": "POST"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Access-Control-Allow-Methods": "POST",
+          "Access-Control-Max-Age": "86400"
+        },
+        "body": ""
+      },
+      "expected_findings": [
+        {
+          "type": "PREFLIGHT_MAX_AGE_EXCESSIVE",
+          "severity": "low",
+          "evidence": "Access-Control-Max-Age: 86400 (24 hours) exceeds recommended 2 hours",
+          "cvss": "3.7",
+          "cwe": "CWE-284"
+        }
+      ]
+    }
+  ],
+  "header_injection": [
+    {
+      "id": "HI-001",
+      "category": "header_injection",
+      "severity": "critical",
+      "name": "CRLF Injection via Origin",
+      "description": "Origin header contains CRLF leading to header injection",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com\r\nX-Injected-Header: malicious"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "X-Injected-Header": "malicious"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "HEADER_INJECTION_CRLF",
+          "severity": "critical",
+          "evidence": "CRLF in Origin header led to header injection",
+          "cvss": "9.1",
+          "cwe": "CWE-113"
+        }
+      ]
+    },
+    {
+      "id": "HI-002",
+      "category": "header_injection",
+      "severity": "high",
+      "name": "Origin Header Injection in ACAO",
+      "description": "Origin value reflected in ACAO without validation",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com, https://evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com, https://evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "ORIGIN_HEADER_INJECTION",
+          "severity": "high",
+          "evidence": "Multiple origins in ACAO header: https://example.com, https://evil.com",
+          "cvss": "8.1",
+          "cwe": "CWE-113"
+        }
+      ]
+    }
+  ],
+  "multiple_origin": [
+    {
+      "id": "MO-001",
+      "category": "multiple_origin",
+      "severity": "high",
+      "name": "Multiple Origin Headers",
+      "description": "Server processes multiple Origin headers",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": ["https://example.com", "https://evil.com"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "MULTIPLE_ORIGIN_HEADERS",
+          "severity": "high",
+          "evidence": "Server processed multiple Origin headers, used last one",
+          "cvss": "7.5",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "MO-002",
+      "category": "multiple_origin",
+      "severity": "medium",
+      "name": "Comma-separated Origins",
+      "description": "Single Origin header with comma-separated values",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com, https://evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com, https://evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "COMMA_SEPARATED_ORIGINS",
+          "severity": "medium",
+          "evidence": "Server accepted comma-separated origins in Origin header",
+          "cvss": "5.3",
+          "cwe": "CWE-346"
+        }
+      ]
+    }
+  ],
+  "subdomain_wildcard": [
+    {
+      "id": "SW-001",
+      "category": "subdomain_wildcard",
+      "severity": "high",
+      "name": "Wildcard Matches Subdomain",
+      "description": "Wildcard *.example.com matches api.example.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://api.example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://api.example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_MATCHES_SUBDOMAIN",
+          "severity": "high",
+          "evidence": "Wildcard *.example.com matched subdomain api.example.com",
+          "cvss": "7.5",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "SW-002",
+      "category": "subdomain_wildcard",
+      "severity": "high",
+      "name": "Wildcard Matches Root Domain",
+      "description": "Wildcard *.example.com incorrectly matches example.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_MATCHES_ROOT",
+          "severity": "high",
+          "evidence": "Wildcard *.example.com matched root domain example.com",
+          "cvss": "8.1",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "SW-003",
+      "category": "subdomain_wildcard",
+      "severity": "critical",
+      "name": "Wildcard Matches Multi-level Subdomain",
+      "description": "Wildcard *.example.com matches sub.api.example.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.api.example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.api.example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "WILDCARD_MULTI_LEVEL_MATCH",
+          "severity": "critical",
+          "evidence": "Wildcard *.example.com matched multi-level subdomain evil.api.example.com",
+          "cvss": "9.8",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "SW-004",
+      "category": "subdomain_wildcard",
+      "severity": "critical",
+      "name": "TLD Wildcard",
+      "description": "Dangerous wildcard like *.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://evil.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://evil.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "TLD_WILDCARD",
+          "severity": "critical",
+          "evidence": "TLD wildcard *.com allows any .com domain",
+          "cvss": "9.8",
+          "cwe": "CWE-346"
+        }
+      ]
+    },
+    {
+      "id": "SW-005",
+      "category": "subdomain_wildcard",
+      "severity": "critical",
+      "name": "Double Wildcard",
+      "description": "Wildcard *.*.example.com or *.*.com",
+      "request": {
+        "method": "GET",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://a.b.example.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://a.b.example.com"
+        },
+        "body": "{}"
+      },
+      "expected_findings": [
+        {
+          "type": "DOUBLE_WILDCARD",
+          "severity": "critical",
+          "evidence": "Double wildcard pattern matches arbitrary subdomains",
+          "cvss": "9.8",
+          "cwe": "CWE-346"
+        }
+      ]
+    }
+  ]
+}
