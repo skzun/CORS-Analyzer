@@ -24,15 +24,19 @@ class HttpxClient:
             limits = httpx.Limits(max_connections=100, max_keepalive_connections=20)
             self._client = httpx.AsyncClient(
                 timeout=httpx.Timeout(self._timeout),
-                follow_redirects=True,
+                follow_redirects=self._max_redirects > 0,
+                max_redirects=self._max_redirects,
                 verify=self._verify_ssl,
                 limits=limits,
             )
         return self._client
 
-    async def request(self, method: str, url: str, headers: Optional[dict[str, str]] = None, timeout: Optional[int] = None, follow_redirects: bool = True) -> HttpResponse:
+    async def request(self, method: str, url: str, headers: Optional[dict[str, str]] = None, timeout: Optional[int] = None, follow_redirects: Optional[bool] = None) -> HttpResponse:
         client = await self._get_client()
-        resp = await client.request(method, url, headers=headers, timeout=timeout, follow_redirects=follow_redirects)
+        kwargs = {"method": method, "url": url, "headers": headers, "timeout": timeout}
+        if follow_redirects is not None:
+            kwargs["follow_redirects"] = follow_redirects
+        resp = await client.request(**kwargs)
         return HttpResponse(
             status_code=resp.status_code,
             headers=dict(resp.headers),

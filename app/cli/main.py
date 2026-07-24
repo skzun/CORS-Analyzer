@@ -3,6 +3,7 @@ import asyncio
 import json
 from typing import Optional
 from pathlib import Path
+from urllib.parse import urlparse
 
 from app.config.settings import settings
 from app.adapters.http.httpx_client import HttpxClient
@@ -98,13 +99,15 @@ def scan_target(
             test_origins = generate_test_origins(url)
 
             if framework and framework_bypass:
-                hostname = url.split("//")[1].split("/")[0]
+                hostname = urlparse(url).netloc.split(":")[0]
                 fb = fw_detector.get_bypass_origins(framework, hostname)
                 test_origins.extend(fb)
                 gb = fw_detector.get_generic_bypasses(hostname)
                 test_origins.extend(gb)
 
-            for item in test_origins:
+            sem = asyncio.Semaphore(50)
+
+            async def _test_one(item: dict) -> list:
                 origin = item["origin"]
                 origin_type = item["type"]
                 method = item.get("method", "GET")
@@ -124,18 +127,20 @@ def scan_target(
                         response_headers=dict(resp.headers),
                         method=method, origin_type=origin_type,
                     )
-                    # Tag findings with origin for browser validation
                     for rf in findings:
                         rf.evidence = f"origin:{origin}"
-                    all_findings.extend(findings)
-
-                    # Group by policy
                     if group_policies:
                         for f in findings:
                             grouper.add_result(url, dict(resp.headers), [f], framework)
+                    return findings
                 except Exception as e:
                     if verbose:
                         typer.echo(f"    Error: {e}")
+                    return []
+
+            tasks = [_test_one(item) for item in test_origins]
+            for coro in asyncio.as_completed(tasks):
+                all_findings.extend(await coro)
 
             # Redirect CORS test
             try:

@@ -7,7 +7,6 @@ Tiers:
 """
 
 from enum import Enum
-from app.domain.entities.finding import FindingType
 
 
 class ConfidenceLevel(str, Enum):
@@ -31,6 +30,8 @@ INSECURE_CONFIG_TYPES: set[str] = {
     "PROXY_HEADER_BYPASS",
     "REDIRECT_CORS_BYPASS",
     "CACHE_POISONING_RISK",
+    "CRLF_INJECTION",
+    "LF_INJECTION",
 }
 
 # Finding types that require credentials/auth to be exploitable
@@ -75,6 +76,25 @@ CREDENTIAL_DEPENDENT_TYPES: set[str] = {
     "FRAGMENT_BYPASS_CREDENTIALS",
     "CASE_BYPASS",
     "CASE_BYPASS_CREDENTIALS",
+    # Framework-specific bypass types
+    "EXPRESS_NULL_BYTE",
+    "EXPRESS_PREFIX_MATCH",
+    "EXPRESS_UNDERSCORE",
+    "ASPNET_PARENTHESIS",
+    "ASPNET_PARENTHESIS_OPEN",
+    "ASPNET_COLON_BYPASS",
+    "SPRING_SEMICOLON",
+    "SPRING_PATH_SEPARATOR",
+    "SPRING_FRAGMENT",
+    "DJANGO_TRAILING_DOT",
+    "DJANGO_CASE_BYPASS",
+    "GIN_TRAILING_DOT",
+    "GIN_COLON_BYPASS",
+    "RAILS_NULL_BYTE",
+    "NGINX_NULL_BYTE",
+    "GENERIC_PREFIX",
+    "GENERIC_SUFFIX",
+    "GENERIC_SUBDOMAIN",
 }
 
 # Finding types that are always potentially exploitable (need context)
@@ -111,7 +131,9 @@ def classify_finding(finding_type: str, has_auth: bool = False, browser_confirme
 
 
 def is_credential_type(finding_type: str) -> bool:
-    """Check if a finding type involves credentials."""
+    """Check if a finding type involves credentials (excludes wildcard_with_credentials which is insecure_config)."""
+    if finding_type == "WILDCARD_WITH_CREDENTIALS":
+        return False
     return finding_type.endswith("_CREDENTIALS")
 
 

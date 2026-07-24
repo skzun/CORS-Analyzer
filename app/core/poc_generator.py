@@ -1,8 +1,6 @@
 """Generate proof-of-concept HTML/JS files for confirmed CORS vulnerabilities."""
 
-import uuid
 from datetime import datetime
-from typing import Optional, Any
 
 POC_HTML_TEMPLATE = """<!DOCTYPE html>
 <html>
@@ -91,7 +89,7 @@ class PocGenerator:
         mapping = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "info": "info"}
         return mapping.get(sev.lower(), "info")
 
-    def generate_html(self, finding: Any, test_origin: str = "") -> str:
+    def generate_html(self, finding, test_origin: str = "") -> str:
         """Generate a PoC HTML file for a confirmed finding."""
         ftype = str(finding.type)
         sev = str(finding.severity)

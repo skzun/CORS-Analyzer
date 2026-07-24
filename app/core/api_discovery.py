@@ -7,6 +7,7 @@ Discovers:
 - JavaScript files with API endpoints
 """
 
+import json
 import re
 from typing import Optional
 from urllib.parse import urljoin, urlparse
@@ -35,7 +36,7 @@ COMMON_API_PREFIXES = [
 ]
 
 API_ENDPOINT_REGEX = re.compile(
-    r'["\']((?:/api|/rest|/v[1-9]|/graphql)[a-zA-Z0-9_\-/.?&=]*)["\']'
+    r'["\']((?:https?://[a-zA-Z0-9_.-]+)?(?:/api|/rest|/v[1-9]|/graphql)[a-zA-Z0-9_\-/.?&=]*)["\']'
 )
 
 
@@ -66,7 +67,6 @@ class ApiDiscovery:
         """Extract API endpoints from Swagger/OpenAPI spec."""
         endpoints = []
         try:
-            import json
             spec = json.loads(swagger_content)
             paths = spec.get("paths", {})
             for path, methods in paths.items():

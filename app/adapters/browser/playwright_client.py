@@ -163,7 +163,7 @@ class PlaywrightCorsValidator:
 
     @property
     def page_origin(self) -> str:
-        return self._local_server.origin if self._local_server else "http://localhost:0"
+        return self._page_origin if self._local_server else "http://localhost:0"
 
     async def validate(self, url: str) -> CrossBrowserResult:
         """Test CORS request across all browsers.
@@ -204,8 +204,8 @@ class PlaywrightCorsValidator:
             page = await context.new_page()
             page.set_default_timeout(self._timeout)
 
-            # Load the check page from our local server
-            await page.goto(self._local_server.start(), wait_until="domcontentloaded")
+            # Load the check page from our local server (uses cached origin, does NOT create new server)
+            await page.goto(self._page_origin, wait_until="domcontentloaded")
 
             # Execute CORS check against target
             js_result = await page.evaluate(

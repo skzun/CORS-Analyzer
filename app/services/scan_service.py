@@ -1,6 +1,7 @@
-import re
+import asyncio
 from typing import Optional
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 from app.domain.entities.scan import Scan, ScanStatus, ScanConfig
 from app.domain.entities.finding import Finding, ConfidenceLevel
@@ -29,6 +30,10 @@ SCAN_DEFAULTS = {
 
 
 class ScanService:
+    @staticmethod
+    def _extract_hostname(url: str) -> str:
+        return urlparse(url).netloc.split(":")[0] or ""
+
     def __init__(self, storage=None):
         self._storage = storage or JsonStorage()
         self._analyzer = CorsAnalyzer()
@@ -168,42 +173,48 @@ class ScanService:
         test_origins = generate_test_origins(url)
 
         # Add framework-specific bypasses
+        hostname = self._extract_hostname(url)
         if framework and opts.get("test_framework_bypasses"):
-            fb = self._framework_detector.get_bypass_origins(framework, url.split("//")[1].split("/")[0])
+            fb = self._framework_detector.get_bypass_origins(framework, hostname)
             for bp in fb:
                 test_origins.append(bp)
 
         # Also add generic bypasses
-        hostname = url.split("//")[1].split("/")[0]
         generic_bypasses = self._framework_detector.get_generic_bypasses(hostname)
         for bp in generic_bypasses:
             test_origins.append(bp)
 
-        # Test each origin
-        for item in test_origins:
-            origin = item["origin"]
-            origin_type = item["type"]
-            method = item.get("method", "GET")
-            try:
-                headers = {"Origin": origin}
-                if method == "OPTIONS":
-                    headers["Access-Control-Request-Method"] = "DELETE"
-                    headers["Access-Control-Request-Headers"] = "Content-Type, Authorization"
-                    resp = await client.options(url, headers=headers)
-                else:
-                    resp = await client.request(method, url, headers=headers)
-                resp_findings = self._analyzer.analyze(
-                    url=url, request_headers=headers,
-                    response_headers=dict(resp.headers),
-                    method=method, scan_id=scan_id,
-                    origin_type=origin_type,
-                )
-                # Tag findings with origin for browser validation
-                for rf in resp_findings:
-                    rf.evidence = f"origin:{origin}"
-                findings.extend(resp_findings)
-            except Exception:
-                continue
+        # Test each origin in parallel with concurrency limit
+        sem = asyncio.Semaphore(50)
+
+        async def _test_one(item: dict) -> list[Finding]:
+            async with sem:
+                origin = item["origin"]
+                origin_type = item["type"]
+                method = item.get("method", "GET")
+                try:
+                    headers = {"Origin": origin}
+                    if method == "OPTIONS":
+                        headers["Access-Control-Request-Method"] = "DELETE"
+                        headers["Access-Control-Request-Headers"] = "Content-Type, Authorization"
+                        resp = await client.options(url, headers=headers)
+                    else:
+                        resp = await client.request(method, url, headers=headers)
+                    resp_findings = self._analyzer.analyze(
+                        url=url, request_headers=headers,
+                        response_headers=dict(resp.headers),
+                        method=method, scan_id=scan_id,
+                        origin_type=origin_type,
+                    )
+                    for rf in resp_findings:
+                        rf.evidence = f"origin:{origin}"
+                    return resp_findings
+                except Exception:
+                    return []
+
+        tasks = [_test_one(item) for item in test_origins]
+        for coro in asyncio.as_completed(tasks):
+            findings.extend(await coro)
 
         # Redirect CORS test - check if redirect responses carry ACAO
         try:
@@ -314,20 +325,12 @@ class ScanService:
 
     def _deduplicate_by_policy(self, findings: list[Finding]) -> list[Finding]:
         """Deduplicate findings: keep one per finding type per CORS policy."""
-        seen: dict[str, dict[str, Finding]] = {}
+        seen: dict[tuple[str, str], Finding] = {}
         for f in findings:
             key = (f.policy_hash, str(f.type))
             if key not in seen:
-                seen[key] = {}
-                seen[key][f.url] = f
-            else:
-                # Keep the first one, just note the endpoint
-                pass
-        result = []
-        for type_group in seen.values():
-            for f in type_group.values():
-                result.append(f)
-        return result
+                seen[key] = f
+        return list(seen.values())
 
     async def get_findings(self, scan_id: str) -> list[Finding]:
         return await self._storage.get_findings(scan_id)

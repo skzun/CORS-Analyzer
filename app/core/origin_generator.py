@@ -1,6 +1,5 @@
 """Generate comprehensive test origins based on target URL."""
 
-from typing import Optional
 from urllib.parse import urlparse
 
 # Port variants for CORS testing
@@ -56,7 +55,7 @@ class OriginGenerator:
             self.root_domain = self.netloc
             self.tld = ""
 
-        self._origin_cache: Optional[list[dict[str, str]]] = None
+        self._origin_cache: list[dict[str, str]] | None = None
 
     def generate_all(self) -> list[dict[str, str]]:
         """Generate all test origins with their test type names."""

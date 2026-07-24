@@ -1,3 +1,4 @@
+import re
 from typing import Optional
 from app.domain.value_objects.origin import Origin
 from app.domain.value_objects.cors_header import CorsHeaders
@@ -20,6 +21,7 @@ class CorsAnalyzer:
         "ORIGIN_REFLECTION": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
         "ORIGIN_REFLECTION_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
         "NULL_ORIGIN_ACCEPTED": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
+        "NULL_ORIGIN_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
         "WILDCARD_WITH_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
         "WILDCARD_ORIGIN": {"severity": Severity.MEDIUM, "cvss": 5.3, "cwe": "CWE-346"},
         "PREFLIGHT_DANGEROUS_METHODS": {"severity": Severity.HIGH, "cvss": 8.1, "cwe": "CWE-284"},
@@ -355,20 +357,20 @@ class CorsAnalyzer:
             parts.append(f"Age: {age}")
         return "; ".join(parts) if parts else ""
 
-    def _check_csp(self, response_headers: dict[str, str]) -> str:
+    def _check_csp(self, response_headers: dict[str, str]) -> Optional[str]:
         headers_lower = {k.lower(): v for k, v in response_headers.items()}
         csp = headers_lower.get("content-security-policy", "")
         if not csp:
             return "no CSP header"
         if "default-src 'none'" in csp:
-            return ""
+            return None
         if "default-src *" in csp or "default-src *." in csp:
             return "permissive default-src"
         if "unsafe-inline" in csp:
             return "unsafe-inline present"
         if "unsafe-eval" in csp:
             return "unsafe-eval present"
-        return ""
+        return None
 
     def _check_samesite(self, response_headers: dict[str, str]) -> str:
         headers_lower = {k.lower(): v for k, v in response_headers.items()}
@@ -381,7 +383,6 @@ class CorsAnalyzer:
 
     def check_jsonp(self, response_content: str, callback_param: str = "test") -> bool:
         pattern = f"{callback_param}\\s*\\(.*\\)\\s*;?\\s*$"
-        import re
         trimmed = response_content.strip()
         return bool(re.match(pattern, trimmed, re.DOTALL))
 

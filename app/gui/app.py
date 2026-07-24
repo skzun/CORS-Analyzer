@@ -404,29 +404,37 @@ class CorsAnalyzerGUI:
         all_findings: list[Finding] = []
         test_origins = generate_test_origins(url)
 
-        for item in test_origins:
-            origin = item["origin"]
-            origin_type = item["type"]
-            method = item.get("method", "GET")
-            self.root.after(0, self._set_status, f"Testing {origin_type}: {origin[:50]}")
-            try:
-                headers = {"Origin": origin}
-                if method == "OPTIONS":
-                    headers["Access-Control-Request-Method"] = "DELETE"
-                    headers["Access-Control-Request-Headers"] = "Content-Type, Authorization"
-                    resp = await client.options(url, headers=headers)
-                else:
-                    resp = await client.request(method, url, headers=headers)
-                resp_findings = analyzer.analyze(
-                    url=url, request_headers=headers,
-                    response_headers=dict(resp.headers), method=method,
-                    origin_type=origin_type,
-                )
-                for rf in resp_findings:
-                    rf.evidence = f"origin:{origin}"
-                all_findings.extend(resp_findings)
-            except Exception:
-                continue
+        self.root.after(0, self._set_status, f"Testing {len(test_origins)} origins...")
+
+        sem = asyncio.Semaphore(50)
+
+        async def _test_one(item: dict) -> list[Finding]:
+            async with sem:
+                origin = item["origin"]
+                origin_type = item["type"]
+                method = item.get("method", "GET")
+                try:
+                    headers = {"Origin": origin}
+                    if method == "OPTIONS":
+                        headers["Access-Control-Request-Method"] = "DELETE"
+                        headers["Access-Control-Request-Headers"] = "Content-Type, Authorization"
+                        resp = await client.options(url, headers=headers)
+                    else:
+                        resp = await client.request(method, url, headers=headers)
+                    resp_findings = analyzer.analyze(
+                        url=url, request_headers=headers,
+                        response_headers=dict(resp.headers), method=method,
+                        origin_type=origin_type,
+                    )
+                    for rf in resp_findings:
+                        rf.evidence = f"origin:{origin}"
+                    return resp_findings
+                except Exception:
+                    return []
+
+        tasks = [_test_one(item) for item in test_origins]
+        for coro in asyncio.as_completed(tasks):
+            all_findings.extend(await coro)
         # Redirect CORS test
         try:
             resp = await client.request("OPTIONS", url, headers={"Origin": "https://evil.com"}, follow_redirects=False)
