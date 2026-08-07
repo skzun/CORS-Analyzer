@@ -79,7 +79,7 @@ class FindingDialog(tk.Toplevel):
 
         header = tk.Frame(self, bg=bg, padx=16, pady=12)
         header.pack(fill=tk.X)
-        tk.Label(header, text=str(finding.type) if hasattr(finding.type, "value") else str(finding.type),
+        tk.Label(header, text=finding.type.value if hasattr(finding.type, "value") else str(finding.type),
                  font=("Segoe UI", 14, "bold"), bg=bg, fg=color).pack(anchor=tk.W)
         info_text = f"Severity: {sev.upper()} | CVSS: {finding.cvss_score} | CWE: {finding.cwe_id}"
         if conf:
@@ -478,7 +478,6 @@ class CorsAnalyzerGUI:
             ct = resp.headers.get("content-type", "")
             if "javascript" in ct or "json" in ct or "text" in ct:
                 if analyzer.check_jsonp(getattr(resp, 'text', '') or str(resp.content, 'utf-8', errors='replace')):
-                    from app.domain.entities.finding import Finding, Severity
                     jf = Finding(
                         type="JSONP_ENDPOINT",
                         severity=Severity.MEDIUM,
@@ -503,7 +502,10 @@ class CorsAnalyzerGUI:
         seen: set[tuple[str, str]] = set()
         deduped = []
         for f in findings:
-            key = (f.policy_hash, str(f.type))
+            # Use .value (plain string) instead of str(f.type), which returns
+            # the enum repr "FindingType.X" under Python 3.11+ and would
+            # collide with the GUI dedup keys computed elsewhere via .value.
+            key = (f.policy_hash, f.type.value if hasattr(f.type, "value") else str(f.type))
             if key not in seen:
                 seen.add(key)
                 deduped.append(f)
@@ -528,7 +530,10 @@ class CorsAnalyzerGUI:
             s = f.severity.value if hasattr(f.severity, "value") else str(f.severity)
             c = f.confidence.value if hasattr(f.confidence, "value") else str(f.confidence) if f.confidence else ""
             fw = f.framework or ""
-            ft = str(f.type)
+            # Use .value (plain string "ORIGIN_REFLECTION") instead of
+            # str(f.type), which returns "FindingType.ORIGIN_REFLECTION"
+            # under Python 3.11+ and would defeat substring/Type filtering.
+            ft = f.type.value if hasattr(f.type, "value") else str(f.type)
             u = f.url.lower()
 
             if sev_filter != "all" and s != sev_filter:
@@ -604,7 +609,9 @@ class CorsAnalyzerGUI:
         if not filepath:
             return
         data = [{
-            "type": str(f.type),
+            # Use .value (plain string) so consumers (CLI report, re-import)
+            # see "ORIGIN_REFLECTION" not "FindingType.ORIGIN_REFLECTION".
+            "type": f.type.value if hasattr(f.type, "value") else str(f.type),
             "severity": f.severity.value if hasattr(f.severity, "value") else str(f.severity),
             "confidence": f.confidence.value if hasattr(f.confidence, "value") else str(f.confidence) if f.confidence else "",
             "title": f.title,

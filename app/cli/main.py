@@ -14,6 +14,7 @@ from app.core.api_discovery import ApiDiscovery
 from app.core.policy_grouper import PolicyGrouper
 from app.core.poc_generator import PocGenerator
 from app.core.classification import ConfidenceLevel
+from app.domain.entities.finding import Finding, Severity
 
 app = typer.Typer(
     name="cors-analyzer",
@@ -185,7 +186,6 @@ def scan_target(
                 ct = resp.headers.get("content-type", "")
                 if "javascript" in ct or "json" in ct or "text" in ct:
                     if analyzer.check_jsonp(getattr(resp, 'text', '') or str(resp.content, 'utf-8', errors='replace')):
-                        from app.domain.entities.finding import Finding, Severity
                         jf = Finding(
                             type="JSONP_ENDPOINT",
                             severity=Severity.MEDIUM,

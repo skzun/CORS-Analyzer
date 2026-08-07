@@ -51,7 +51,10 @@ class PolicyGroup:
             "endpoints": self.endpoints,
             "endpoint_count": self.endpoint_count,
             "findings": [{
-                "type": str(f.type),
+                # .value yields the plain string for the (str, Enum) type;
+                # str(f.type) returns the enum repr "FindingType.X" on
+                # Python 3.11+ which would corrupt downstream JSON consumers.
+                "type": f.type.value if hasattr(f.type, "value") else str(f.type),
                 "severity": str(f.severity),
                 "confidence": str(f.confidence),
             } for f in self.findings],

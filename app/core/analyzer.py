@@ -25,6 +25,7 @@ class CorsAnalyzer:
         "WILDCARD_WITH_CREDENTIALS": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
         "WILDCARD_ORIGIN": {"severity": Severity.MEDIUM, "cvss": 5.3, "cwe": "CWE-346"},
         "PREFLIGHT_DANGEROUS_METHODS": {"severity": Severity.HIGH, "cvss": 8.1, "cwe": "CWE-284"},
+        "PREFLIGHT_MAX_AGE_EXCESSIVE": {"severity": Severity.MEDIUM, "cvss": 5.3, "cwe": "CWE-346"},
         "HEADER_INJECTION_CRLF": {"severity": Severity.CRITICAL, "cvss": 9.1, "cwe": "CWE-113"},
         "MULTIPLE_ORIGIN_FIRST_WINS": {"severity": Severity.HIGH, "cvss": 7.5, "cwe": "CWE-346"},
         "TLD_WILDCARD": {"severity": Severity.CRITICAL, "cvss": 9.8, "cwe": "CWE-346"},
@@ -152,7 +153,11 @@ class CorsAnalyzer:
         seen: set[tuple[str, str]] = set()
 
         def _add(finding: Finding):
-            key = (finding.policy_hash, str(finding.type))
+            # Use .value (plain string) instead of str(finding.type), which
+            # returns the enum repr "FindingType.X" under Python 3.11+ and
+            # would break dedup keys against plain-string comparisons.
+            ftype_val = finding.type.value if hasattr(finding.type, "value") else str(finding.type)
+            key = (finding.policy_hash, ftype_val)
             if key not in seen:
                 seen.add(key)
                 findings.append(finding)
@@ -164,7 +169,13 @@ class CorsAnalyzer:
             f.has_auth = has_auth
             f.auth_type = auth_type
             f.policy_hash = policy_hash
-            f.confidence = detection_to_exploitability(str(f.type), cors.allow_credentials, has_auth)
+            # Pass the plain-string type value to detection_to_exploitability;
+            # str(f.type) returns the enum repr "FindingType.X" under Python
+            # 3.11+ which would never match INSECURE_CONFIG_TYPES.
+            f.confidence = detection_to_exploitability(
+                f.type.value if hasattr(f.type, "value") else str(f.type),
+                cors.allow_credentials, has_auth,
+            )
             _add(f)
             has_wildcard = True
 
@@ -206,7 +217,10 @@ class CorsAnalyzer:
             f.has_auth = has_auth
             f.auth_type = auth_type
             f.policy_hash = policy_hash
-            f.confidence = detection_to_exploitability(str(f.type), cors.allow_credentials, has_auth)
+            f.confidence = detection_to_exploitability(
+                f.type.value if hasattr(f.type, "value") else str(f.type),
+                cors.allow_credentials, has_auth,
+            )
             _add(f)
 
         # Preflight checks
@@ -215,7 +229,10 @@ class CorsAnalyzer:
             f.has_auth = has_auth
             f.auth_type = auth_type
             f.policy_hash = policy_hash
-            f.confidence = detection_to_exploitability(str(f.type), cors.allow_credentials, has_auth)
+            f.confidence = detection_to_exploitability(
+                f.type.value if hasattr(f.type, "value") else str(f.type),
+                cors.allow_credentials, has_auth,
+            )
             _add(f)
 
         # Passive: CRLF injection

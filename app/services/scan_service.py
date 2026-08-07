@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from app.domain.entities.scan import Scan, ScanStatus, ScanConfig
-from app.domain.entities.finding import Finding, ConfidenceLevel
+from app.domain.entities.finding import Finding, FindingType, Severity, ConfidenceLevel
 from app.domain.exceptions.domain_exceptions import ScanNotFoundError
 from app.core.analyzer import CorsAnalyzer
 from app.core.origin_generator import generate_test_origins
@@ -12,7 +12,7 @@ from app.core.framework_detector import FrameworkDetector
 from app.core.api_discovery import ApiDiscovery
 from app.core.policy_grouper import PolicyGrouper
 from app.core.poc_generator import PocGenerator
-from app.core.classification import ConfidenceLevel as ConfLevel
+from app.core.classification import ConfidenceLevel as ConfLevel, detection_to_exploitability, ORIGIN_SPECIFIC_TYPES, SERVER_LEVEL_TYPES
 from app.adapters.http.httpx_client import HttpxClient
 from app.adapters.browser.playwright_client import PlaywrightCorsValidator, CrossBrowserResult, BROWSER_TYPES
 from app.services.storage_service import JsonStorage
@@ -27,6 +27,9 @@ SCAN_DEFAULTS = {
     "browser_validate": True,
     "auth_detection": True,
 }
+
+UNIVERSAL_REFLECTION_MIN_ORIGINS = 10
+UNIVERSAL_REFLECTION_THRESHOLD = 0.85
 
 
 class ScanService:
@@ -216,6 +219,36 @@ class ScanService:
         for coro in asyncio.as_completed(tasks):
             findings.extend(await coro)
 
+        # Universal reflection detection: if a high proportion of tested origins
+        # are echoed back, collapse all origin-specific findings into a single
+        # ORIGIN_REFLECTION. A real misconfigured CORS server with a specific
+        # regex bug typically reflects only ~10-20% of test origins, while a
+        # universal reflector (like httpbin) reflects 100%; 0.85 is a safer
+        # middle ground than 0.7 to avoid collapsing genuine bypass findings.
+        total_tested = len(test_origins)
+        if total_tested > UNIVERSAL_REFLECTION_MIN_ORIGINS:
+            # IMPORTANT: use f.type.value, NOT str(f.type). FindingType is
+            # (str, Enum), so str(FindingType.X) returns "FindingType.X" under
+            # Python 3.11+ (the repr), which never matches plain-string sets
+            # like ORIGIN_SPECIFIC_TYPES. f.type.value always returns "X".
+            accepted = [f for f in findings if f.type.value in ORIGIN_SPECIFIC_TYPES]
+            if len(accepted) / total_tested > UNIVERSAL_REFLECTION_THRESHOLD:
+                has_creds = any(f.type.value.endswith("_CREDENTIALS") for f in accepted)
+                ref_type = "ORIGIN_REFLECTION_CREDENTIALS" if has_creds else "ORIGIN_REFLECTION"
+                findings = [f for f in findings if f.type.value not in ORIGIN_SPECIFIC_TYPES]
+                ref_finding = Finding(
+                    type=FindingType(ref_type),
+                    severity=Severity.CRITICAL if has_creds else Severity.HIGH,
+                    cvss_score=9.8 if has_creds else 7.5,
+                    cwe_id="CWE-346",
+                    url=url,
+                    scan_id=scan_id,
+                    evidence=f"Server reflects {len(accepted)}/{total_tested} tested origins",
+                    method="ANY",
+                    confidence=detection_to_exploitability(ref_type, has_creds, False),
+                )
+                findings.append(ref_finding)
+
         # Redirect CORS test - check if redirect responses carry ACAO
         try:
             resp = await client.request("OPTIONS", url, headers={"Origin": "https://evil.com"}, follow_redirects=False)
@@ -260,7 +293,6 @@ class ScanService:
             ct = resp.headers.get("content-type", "")
             if "javascript" in ct or "json" in ct or "text" in ct:
                 if self._analyzer.check_jsonp(getattr(resp, 'text', '') or str(resp.content, 'utf-8', errors='replace')):
-                    from app.domain.entities.finding import Finding, Severity
                     jf = Finding(
                         type="JSONP_ENDPOINT",
                         severity=Severity.MEDIUM,
@@ -324,13 +356,27 @@ class ScanService:
         return findings
 
     def _deduplicate_by_policy(self, findings: list[Finding]) -> list[Finding]:
-        """Deduplicate findings: keep one per finding type per CORS policy."""
+        """Deduplicate findings: keep one per finding type per CORS policy.
+        Server-level findings (MISSING_VARY, CSP, SameSite, cache) are
+        deduplicated by type alone to avoid per-origin duplication."""
         seen: dict[tuple[str, str], Finding] = {}
+        server_level_seen: set[str] = set()
+        result = []
         for f in findings:
-            key = (f.policy_hash, str(f.type))
-            if key not in seen:
-                seen[key] = f
-        return list(seen.values())
+            # Use f.type.value (plain string) instead of str(f.type) which
+            # returns the enum repr "FindingType.X" under Python 3.11+ and
+            # would never match the plain-string SERVER_LEVEL_TYPES set.
+            ftype = f.type.value if hasattr(f.type, "value") else str(f.type)
+            if ftype in SERVER_LEVEL_TYPES:
+                if ftype not in server_level_seen:
+                    server_level_seen.add(ftype)
+                    result.append(f)
+            else:
+                key = (f.policy_hash, ftype)
+                if key not in seen:
+                    seen[key] = f
+                    result.append(f)
+        return result
 
     async def get_findings(self, scan_id: str) -> list[Finding]:
         return await self._storage.get_findings(scan_id)

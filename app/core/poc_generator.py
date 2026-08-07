@@ -91,9 +91,13 @@ class PocGenerator:
 
     def generate_html(self, finding, test_origin: str = "") -> str:
         """Generate a PoC HTML file for a confirmed finding."""
-        ftype = str(finding.type)
-        sev = str(finding.severity)
-        conf = str(finding.confidence)
+        # Use .value instead of str() because these are (str, Enum) types,
+        # under Python 3.11+ str() returns the enum repr (e.g.
+        # "FindingType.ORIGIN_REFLECTION") which would never match the
+        # plain-string keys in desc_map / remed_map / sev CSS mapping.
+        ftype = finding.type.value if hasattr(finding.type, "value") else str(finding.type)
+        sev = finding.severity.value if hasattr(finding.severity, "value") else str(finding.severity)
+        conf = finding.confidence.value if hasattr(finding.confidence, "value") else str(finding.confidence)
 
         desc_map = {
             "ORIGIN_REFLECTION": "The server echoes back any origin sent in the Origin header via Access-Control-Allow-Origin.",
