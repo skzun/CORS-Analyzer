@@ -11,8 +11,8 @@
 
 ```bash
 # Fork and clone
-git clone https://github.com/<your-username>/cors-analyzer.git
-cd cors-analyzer
+git clone https://github.com/skzun/CORS-Analyzer.git
+cd CORS-Analyzer
 
 # Create virtual environment
 python -m venv .venv

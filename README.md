@@ -27,8 +27,8 @@ Python 3.11+
 
 ```bash
 # Clone and install
-git clone https://github.com/<your-username>/cors-analyzer.git
-cd cors-analyzer
+git clone https://github.com/skzun/CORS-Analyzer.git
+cd CORS-Analyzer
 pip install -e .
 
 # For GUI (Windows)
@@ -272,4 +272,4 @@ MIT License — see LICENSE file for details.
 - Unauthorized CORS testing may violate laws and terms of service
 - The authors assume no liability for misuse
 
-Report vulnerabilities: [GitHub Issues](https://github.com/<your-username>/cors-analyzer/issues)
+Report vulnerabilities: [GitHub Issues](https://github.com/skzun/CORS-Analyzer/issues)
